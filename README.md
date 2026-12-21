@@ -33,7 +33,7 @@ python scripts/run_ood_benchmark.py --distance 5 --p-train 0.05
 ## Quickstart
 
 ```bash
-git clone https://github.com/<your-username>/neural-qec-decoder-benchmark.git
+git clone https://github.com/sambanarohith-rgb/neural-qec-decoder-benchmark.git
 cd neural-qec-decoder-benchmark
 python -m pip install -e '.[dev]'
 
