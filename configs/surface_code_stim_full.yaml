@@ -1,0 +1,12 @@
+seed: 42
+backend: stim
+distances: [3, 5, 7]
+physical_error_rates: [0.001, 0.002, 0.003, 0.005, 0.007, 0.009, 0.011]
+train_error_rate: 0.006
+train_shots: 100000
+eval_shots: 20000
+epochs: 25
+batch_size: 512
+learning_rate: 0.0015
+hidden_dim: 192
+model_type: res_mlp

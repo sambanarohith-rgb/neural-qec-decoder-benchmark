@@ -1,0 +1,42 @@
+{
+  "backend": "builtin",
+  "distances": [
+    3,
+    5,
+    7
+  ],
+  "thresholds": {
+    "mwpm": {
+      "decoder": "mwpm",
+      "estimated_p_th": 0.05253975566002068,
+      "pair_crossings": {
+        "d3_vs_d5": null,
+        "d5_vs_d7": 0.05253975566002068
+      }
+    },
+    "res_mlp": {
+      "decoder": "res_mlp",
+      "estimated_p_th": null,
+      "pair_crossings": {
+        "d3_vs_d5": null,
+        "d5_vs_d7": null
+      }
+    },
+    "spatial_cnn2d": {
+      "decoder": "spatial_cnn2d",
+      "estimated_p_th": null,
+      "pair_crossings": {
+        "d3_vs_d5": null,
+        "d5_vs_d7": null
+      }
+    },
+    "gnn": {
+      "decoder": "gnn",
+      "estimated_p_th": 0.02766735621217575,
+      "pair_crossings": {
+        "d3_vs_d5": null,
+        "d5_vs_d7": 0.02766735621217575
+      }
+    }
+  }
+}

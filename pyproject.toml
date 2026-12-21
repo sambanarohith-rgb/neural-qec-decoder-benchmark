@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "neural-qec-decoder-benchmark"
+version = "0.1.0"
+description = "Reproducible benchmark comparing PyTorch neural QEC decoders against MWPM on surface codes (logical vs. physical error rate & latency)."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24.0",
+    "scipy>=1.10.0",
+    "torch>=2.1.0",
+    "matplotlib>=3.6.0",
+    "PyYAML>=6.0",
+]
+
+[project.optional-dependencies]
+stim = ["stim>=1.13.0", "pymatching>=2.2.0"]
+dev = ["pytest>=7.4.0"]

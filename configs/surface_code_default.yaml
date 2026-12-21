@@ -1,0 +1,12 @@
+seed: 42
+backend: auto  # "stim" (circuit-level Stim + PyMatching) or "builtin" (exact code-capacity planar code) or "auto"
+distances: [3, 5, 7]
+physical_error_rates: [0.01, 0.02, 0.04, 0.06, 0.08, 0.10, 0.12]
+train_error_rate: 0.06
+train_shots: 4500
+eval_shots: 800
+epochs: 8
+batch_size: 256
+learning_rate: 0.003
+hidden_dim: 64
+model_types: ['res_mlp', 'spatial_cnn2d', 'gnn']
