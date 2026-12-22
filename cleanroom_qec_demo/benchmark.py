@@ -33,9 +33,7 @@ def sample_data(
     detectors, observables = sampler.sample(
         shots=shots, separate_observables=True
     )
-    x = detectors.astype(np.float32)
-    y = observables[:, 0].astype(np.float32)
-    return x, y, circuit
+    return detectors.astype(np.float32), observables[:, 0].astype(np.float32), circuit
 
 
 class SyndromeMLP(nn.Module):
@@ -57,8 +55,13 @@ class SyndromeMLP(nn.Module):
 
 @dataclass
 class Scores:
-    logical_error_rate: float
+    errors: int
+    shots: int
     latency_us_per_shot: float
+
+    @property
+    def logical_error_rate(self) -> float:
+        return self.errors / self.shots if self.shots else 0.0
 
 
 def fit_mlp(
@@ -70,10 +73,10 @@ def fit_mlp(
     device: torch.device,
 ) -> SyndromeMLP:
     torch.manual_seed(seed)
+    if device.type == "cuda":
+        torch.cuda.manual_seed_all(seed)
     model = SyndromeMLP(x.shape[1]).to(device)
-    dataset = TensorDataset(
-        torch.from_numpy(x), torch.from_numpy(y)
-    )
+    dataset = TensorDataset(torch.from_numpy(x), torch.from_numpy(y))
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=True)
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
     loss_fn = nn.BCEWithLogitsLoss()
@@ -97,36 +100,50 @@ def score_neural(
         torch.cuda.synchronize()
     start = time.perf_counter()
     with torch.inference_mode():
-        logits = model(tensor)
-        predictions = (logits >= 0).cpu().numpy().astype(np.float32)
+        predictions = (model(tensor) >= 0).cpu().numpy().astype(np.float32)
     if device.type == "cuda":
         torch.cuda.synchronize()
     elapsed = time.perf_counter() - start
     return Scores(
-        logical_error_rate=float(np.mean(predictions != y)),
+        errors=int(np.count_nonzero(predictions != y)),
+        shots=len(y),
         latency_us_per_shot=elapsed * 1e6 / max(len(y), 1),
     )
 
 
-def score_mwpm(
-    circuit: stim.Circuit, x: np.ndarray, y: np.ndarray
-) -> Scores:
+def score_mwpm(circuit: stim.Circuit, x: np.ndarray, y: np.ndarray) -> Scores:
     dem = circuit.detector_error_model(decompose_errors=True)
     matcher = pymatching.Matching.from_detector_error_model(dem)
     start = time.perf_counter()
     predictions = matcher.decode_batch(x.astype(np.uint8))[:, 0]
     elapsed = time.perf_counter() - start
     return Scores(
-        logical_error_rate=float(np.mean(predictions != y)),
+        errors=int(np.count_nonzero(predictions != y)),
+        shots=len(y),
         latency_us_per_shot=elapsed * 1e6 / max(len(y), 1),
     )
 
 
+def wilson_interval(errors: int, shots: int, z: float = 1.959963984540054):
+    """95% Wilson score interval for a binomial logical-error estimate."""
+    if shots <= 0:
+        return float("nan"), float("nan")
+    rate = errors / shots
+    denominator = 1 + z * z / shots
+    center = (rate + z * z / (2 * shots)) / denominator
+    margin = (
+        z
+        * np.sqrt(rate * (1 - rate) / shots + z * z / (4 * shots * shots))
+        / denominator
+    )
+    return max(0.0, center - margin), min(1.0, center + margin)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Small Stim/PyMatching/PyTorch surface-code decoder demo."
+        description="Multi-seed Stim/PyMatching/PyTorch surface-code decoder baseline."
     )
-    parser.add_argument("--distances", type=int, nargs="+", default=[3, 5])
+    parser.add_argument("--distances", type=int, nargs="+", default=[3, 5, 7])
     parser.add_argument("--rounds", type=int, default=None)
     parser.add_argument("--p-train", type=float, default=0.005)
     parser.add_argument("--p-test", type=float, nargs="+", default=[0.002, 0.005, 0.008])
@@ -134,45 +151,70 @@ def main() -> None:
     parser.add_argument("--test-shots", type=int, default=5000)
     parser.add_argument("--epochs", type=int, default=8)
     parser.add_argument("--batch-size", type=int, default=512)
-    parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--seeds", type=int, nargs="+", default=[7, 17, 27])
     parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
     args = parser.parse_args()
 
+    if any(d < 3 or d % 2 == 0 for d in args.distances):
+        raise SystemExit("Surface-code distances must be odd integers >= 3.")
+    if any(not 0 < p < 1 for p in [args.p_train, *args.p_test]):
+        raise SystemExit("Noise probabilities must be between 0 and 1.")
+    if args.train_shots < 1 or args.test_shots < 1 or args.epochs < 1:
+        raise SystemExit("Shot counts and epochs must be positive.")
+    if not args.seeds:
+        raise SystemExit("Provide at least one seed.")
     if args.device == "cuda" and not torch.cuda.is_available():
         raise SystemExit("CUDA requested but unavailable.")
+
     device = torch.device(
-        "cuda" if args.device == "cuda" or (
+        "cuda"
+        if args.device == "cuda" or (
             args.device == "auto" and torch.cuda.is_available()
-        ) else "cpu"
+        )
+        else "cpu"
     )
 
-    print("distance,p_test,decoder,logical_error_rate,latency_us_per_shot")
+    print(
+        "distance,p_test,decoder,training_p,errors,shots,logical_error_rate,"
+        "ci95_low,ci95_high,mean_latency_us_per_shot,seeds"
+    )
     for distance in args.distances:
         rounds = args.rounds or distance
-        x_train, y_train, _ = sample_data(
-            distance, rounds, args.p_train, args.train_shots, args.seed
-        )
-        model = fit_mlp(
-            x_train, y_train, args.seed, args.epochs, args.batch_size, device
-        )
+        for p_test in args.p_test:
+            totals = {
+                "MLP": {"errors": 0, "shots": 0, "latencies": []},
+                "MWPM": {"errors": 0, "shots": 0, "latencies": []},
+            }
+            for seed in args.seeds:
+                x_train, y_train, _ = sample_data(
+                    distance, rounds, args.p_train, args.train_shots, seed
+                )
+                model = fit_mlp(
+                    x_train, y_train, seed, args.epochs, args.batch_size, device
+                )
+                x_test, y_test, circuit = sample_data(
+                    distance, rounds, p_test, args.test_shots, seed + 1000
+                )
+                scores = {
+                    "MLP": score_neural(model, x_test, y_test, device),
+                    "MWPM": score_mwpm(circuit, x_test, y_test),
+                }
+                for name, score in scores.items():
+                    totals[name]["errors"] += score.errors
+                    totals[name]["shots"] += score.shots
+                    totals[name]["latencies"].append(score.latency_us_per_shot)
 
-        for index, p_test in enumerate(args.p_test):
-            x_test, y_test, circuit = sample_data(
-                distance, rounds, p_test, args.test_shots,
-                args.seed + 1000 + index
-            )
-            neural = score_neural(model, x_test, y_test, device)
-            mwpm = score_mwpm(circuit, x_test, y_test)
-            print(
-                f"{distance},{p_test},MLP,"
-                f"{neural.logical_error_rate:.8f},"
-                f"{neural.latency_us_per_shot:.3f}"
-            )
-            print(
-                f"{distance},{p_test},MWPM,"
-                f"{mwpm.logical_error_rate:.8f},"
-                f"{mwpm.latency_us_per_shot:.3f}"
-            )
+            for name, values in totals.items():
+                errors, shots = values["errors"], values["shots"]
+                rate = errors / shots
+                low, high = wilson_interval(errors, shots)
+                mean_latency = float(np.mean(values["latencies"]))
+                training_p = args.p_train if name == "MLP" else p_test
+                print(
+                    f"{distance},{p_test},{name},{training_p:.8g},{errors},{shots},"
+                    f"{rate:.8f},{low:.8f},{high:.8f},{mean_latency:.3f},"
+                    f"{len(args.seeds)}"
+                )
 
 
 if __name__ == "__main__":
