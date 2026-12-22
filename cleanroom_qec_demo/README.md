@@ -27,7 +27,7 @@ python -m pip install -r requirements.txt
 ## Quick CI-scale run
 
 ```bash
-python benchmark.py --distances 3 --p-test 0.005 --seeds 7 17 \
+python benchmark.py --distances 3 --p-test 0.005 --training-mode matched --seeds 7 17 \
   --train-shots 512 --test-shots 256 --epochs 1 --batch-size 128 --device cpu
 ```
 
