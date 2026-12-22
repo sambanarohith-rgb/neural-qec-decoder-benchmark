@@ -23,5 +23,8 @@ jobs:
       - name: Smoke-test clean-room QEC benchmark
         run: |
           python cleanroom_qec_demo/benchmark.py --distances 3 --p-test 0.005 --training-mode matched --seeds 7 17 --train-shots 512 --test-shots 256 --epochs 1 --batch-size 128 --device cpu
+      - name: Smoke-test code-capacity noise mode
+        run: |
+          python cleanroom_qec_demo/benchmark.py --noise-mode code_capacity --distances 3 --p-test 0.04 --training-mode matched --seeds 7 17 --train-shots 512 --test-shots 256 --epochs 1 --batch-size 128 --device cpu
       - name: Run unit tests
         run: python -m pytest -v
