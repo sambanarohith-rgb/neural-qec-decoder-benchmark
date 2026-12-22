@@ -1,9 +1,8 @@
 # Clean-room Stim surface-code decoder demo
 
-A compact, independently written reference implementation for experimenting with
-rotated surface-code memory circuits using public libraries and synthetic samples.
-It compares a small PyTorch multilayer perceptron (MLP) with minimum-weight
-perfect matching (MWPM) from PyMatching.
+A compact reference implementation for rotated surface-code memory circuits using
+public libraries and synthetic samples. It compares a small PyTorch multilayer
+perceptron (MLP) with minimum-weight perfect matching (MWPM) from PyMatching.
 
 This is an educational baseline, not a claim of state-of-the-art decoding and not
 a reproduction of any institute or thesis experiment.
@@ -14,8 +13,9 @@ a reproduction of any institute or thesis experiment.
 - Synthetic detector-event records and logical-observable labels.
 - One MLP trained at a configurable physical error rate.
 - MWPM built from the matching detector error model for each test noise rate.
-- Logical error rate and measured inference latency per shot.
-- Default code distances 3 and 5; CPU execution is supported.
+- Multi-seed pooled logical-error estimates, 95% Wilson intervals, and measured
+  inference latency per shot.
+- Default code distances 3, 5, and 7; CPU execution is supported.
 
 ## Environment
 
@@ -23,7 +23,7 @@ Python 3.10 or newer is recommended.
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate        # Windows: .venv\\Scripts\\activate
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
 python -m pip install -r requirements.txt
 ```
 
@@ -33,16 +33,19 @@ python -m pip install -r requirements.txt
 python benchmark.py
 ```
 
-A small smoke run:
+A quick smoke run:
 
 ```bash
-python benchmark.py --distances 3 --train-shots 2000 --test-shots 1000 --epochs 2
+python benchmark.py --distances 3 --p-test 0.005 --seeds 7 17 \
+  --train-shots 512 --test-shots 256 --epochs 1 --batch-size 128 --device cpu
 ```
 
-A larger run:
+A broader run:
 
 ```bash
-python benchmark.py --distances 3 5 --train-shots 20000 --test-shots 5000 --epochs 8
+python benchmark.py --distances 3 5 7 --p-train 0.005 \
+  --p-test 0.002 0.005 0.008 --seeds 7 17 27 37 47 \
+  --train-shots 20000 --test-shots 5000 --epochs 8
 ```
 
 The program prints CSV-formatted rows to standard output. Save them with:
@@ -51,29 +54,36 @@ The program prints CSV-formatted rows to standard output. Save them with:
 python benchmark.py > benchmark.csv
 ```
 
-## Method and limitations
+## Method and interpretation
 
-The neural model receives the flattened detector-event vector and predicts the
-single logical observable bit. It is deliberately a simple baseline. The MLP is
-trained at `--p-train` and evaluated at each value in `--p-test`; this makes
-noise-rate shift visible, but does not constitute a full threshold study.
+For each distance and test-noise rate, the MLP is trained separately for each
+seed using `--p-train`, then evaluated on held-out samples at `--p-test`.
+The default therefore measures a fixed-training-noise model under both matched
+and shifted noise conditions. MWPM is constructed from the detector error model
+for the test circuit, so it is noise-matched to each test condition. This is a
+useful baseline comparison, but it is not a perfectly matched-information
+head-to-head: MWPM receives the test noise model while the MLP does not when
+`p-test` differs from `p-train`.
 
-The MLP and MWPM are evaluated on the same held-out detector records for each
-(distance, test-noise) pair. The MWPM decoder is constructed from the detector
-error model corresponding to that test circuit. Latency is a simple wall-clock
-measurement on the current machine; repeat runs and report hardware/software
-details before making performance claims. GPU timings include synchronization.
+Errors and shots are pooled across the supplied seeds before computing the
+logical error rate and 95% Wilson binomial interval. These intervals quantify
+shot-level binomial uncertainty; they do not capture all training-seed or model
+selection variability. Latency is averaged across seed-level wall-clock
+measurements and is hardware, batch-size, and software dependent. GPU timings
+include synchronization.
 
-This baseline does not yet include confidence intervals, hyperparameter
-optimization, correlated-noise studies, threshold fitting, or architecture
-ablations. Logical error estimates from small shot counts can have substantial
-statistical uncertainty.
+This is not a threshold study. It does not yet include threshold fitting,
+confidence intervals over independent training replicates as a separate
+hierarchical analysis, hyperparameter optimization, correlated-noise studies,
+or architecture ablations. Do not interpret the small CI smoke run as evidence
+of decoder quality or a performance claim. Use substantially larger shot counts,
+more seeds, and documented hardware/software for serious comparisons.
 
 ## Reproducibility
 
-- Set `--seed` to control Stim sampling and PyTorch initialization.
+- `--seeds` accepts one or more integer seeds.
 - Record Python, Stim, PyMatching, PyTorch, OS, and hardware versions with results.
-- Increase shot counts and repeat across multiple seeds for publishable estimates.
+- Keep training and test datasets separate, and report both noise rates.
 
 ## IP and provenance
 
