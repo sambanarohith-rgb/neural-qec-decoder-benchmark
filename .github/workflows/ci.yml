@@ -18,5 +18,10 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           pip install numpy scipy "torch<2.16" matplotlib PyYAML pytest
+      - name: Install clean-room QEC demo dependencies
+        run: python -m pip install -r cleanroom_qec_demo/requirements.txt
+      - name: Smoke-test clean-room QEC benchmark
+        run: |
+          python cleanroom_qec_demo/benchmark.py --distances 3 --train-shots 512 --test-shots 256 --epochs 1 --batch-size 128 --device cpu
       - name: Run unit tests
         run: python -m pytest -v
