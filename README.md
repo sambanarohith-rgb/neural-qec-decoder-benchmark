@@ -40,9 +40,12 @@ python -m pip install -e '.[dev]'
 # Run the full 3-way neural architecture ablation, Lambda fitting & TorchScript profiling
 python scripts/run_benchmark.py --config configs/surface_code_default.yaml
 
-# Run circuit-level Stim + PyMatching benchmark (requires stim & pymatching)
-python scripts/run_benchmark.py --config configs/surface_code_stim_full.yaml
+# Run the standalone circuit-level Stim + PyMatching clean-room baseline
+python cleanroom_qec_demo/benchmark.py --distances 3 5 7 --p-test 0.002 0.005 0.008 --training-mode matched --output results/cleanroom_stim_pymatching.csv
 
-# Run unit tests (7/7 covering parity checks, MWPM, neural convergence, Lambda/p_th, TorchScript)
+# Run the repository's unit tests
 pytest -v
+
+# Install optional dependencies for the clean-room Stim/PyMatching demo
+python -m pip install -r cleanroom_qec_demo/requirements.txt
 ```
