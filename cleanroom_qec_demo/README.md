@@ -55,6 +55,39 @@ python benchmark.py --distances 3 5 7 --p-train 0.005 \
   --seeds 7 17 27 37 47 --train-shots 20000 --test-shots 20000
 ```
 
+## Noise-regime distinction
+
+The demo exposes two deliberately separate Stim noise models through
+`--noise-mode`:
+
+- `circuit_level` (default): gate depolarization, data depolarization between
+  rounds, reset flips, and measurement flips; rounds default to the code distance.
+- `code_capacity`: data-qubit depolarization only, with one measurement round.
+  Gate, reset, and measurement faults are not injected. The `--rounds` setting
+  does not change this one-round code-capacity construction.
+
+Both the MLP and MWPM receive the same held-out detector samples and logical
+observable labels generated from the selected circuit. MWPM is built from that
+same circuit's decomposed detector error model. Results from the two noise
+models are not directly interchangeable and must be reported separately.
+
+Example code-capacity run (including the distance-7, 4% point as an experiment,
+not as an expected result):
+
+```bash
+python benchmark.py --noise-mode code_capacity --distances 7 --p-test 0.04 \
+  --training-mode matched --seeds 7 17 27 37 47 \
+  --train-shots 100000 --test-shots 100000 --epochs 8 \
+  --output code_capacity_d7_p004.csv
+```
+
+Do not assume this command will produce a 0.6% logical error rate. The observed
+rate depends on the exact Stim-generated circuit, noise model, decoder, and
+finite shot count. Report the measured error count, shot count, and confidence
+interval from the output. Likewise, quote threshold values only with a precise
+noise-model definition and a cited source or a threshold study performed using
+this implementation.
+
 ## Output and statistics
 
 CSV output includes one row per decoder and seed, plus aggregate rows. Aggregate
