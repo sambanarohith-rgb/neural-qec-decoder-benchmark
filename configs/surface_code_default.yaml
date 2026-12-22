@@ -1,5 +1,5 @@
 seed: 42
-backend: auto  # "stim" (circuit-level Stim + PyMatching) or "builtin" (exact code-capacity planar code) or "auto"
+backend: stim  # Required default: circuit-level Stim + PyMatching; builtin is opt-in only
 distances: [3, 5, 7]
 physical_error_rates: [0.01, 0.02, 0.04, 0.06, 0.08, 0.10, 0.12]
 train_error_rate: 0.06

@@ -39,7 +39,15 @@ def resolve_backend(requested: str) -> str:
         return "stim"
     if requested == "builtin":
         return "builtin"
-    return "stim" if stim_available() else "builtin"
+    if requested == "auto":
+        if stim_available():
+            return "stim"
+        raise RuntimeError(
+            "Backend 'auto' requires Stim and PyMatching; refusing to silently "
+            "fall back to the built-in simulator. Install the project dependencies "
+            "or explicitly set backend: builtin for the separate code-capacity demo."
+        )
+    raise ValueError(f"Unsupported backend: {requested}")
 
 
 def main():

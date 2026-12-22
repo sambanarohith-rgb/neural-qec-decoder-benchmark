@@ -30,6 +30,12 @@ Because real-time QEC hardware decodes syndromes one shot at a time, `src/analys
 python scripts/run_ood_benchmark.py --distance 5 --p-train 0.05
 ```
 
+## Benchmark backend and result provenance
+
+The main benchmark defaults to the circuit-level **Stim + PyMatching** backend (`backend: stim` in the default config). It will not silently switch to the built-in NumPy/SciPy simulator. If Stim/PyMatching are unavailable, the benchmark stops with an installation error. The built-in code-capacity simulator/custom matcher is a separate, explicitly selected exploratory backend (`backend: builtin`) and its results must be labelled as such.
+
+The standalone `cleanroom_qec_demo/` benchmark exposes circuit-level and data-only code-capacity Stim noise modes. Do not combine CSVs or plots from different backends/noise regimes as if they were one experiment. Regenerate published result artifacts after selecting the backend and recording the environment; existing checked-in plots are not evidence that a fresh run used Stim/PyMatching.
+
 ## Quickstart
 
 ```bash
@@ -40,9 +46,12 @@ python -m pip install -e '.[dev]'
 # Run the full 3-way neural architecture ablation, Lambda fitting & TorchScript profiling
 python scripts/run_benchmark.py --config configs/surface_code_default.yaml
 
-# Run circuit-level Stim + PyMatching benchmark (requires stim & pymatching)
-python scripts/run_benchmark.py --config configs/surface_code_stim_full.yaml
+# Run the standalone circuit-level Stim + PyMatching clean-room baseline
+python cleanroom_qec_demo/benchmark.py --distances 3 5 7 --p-test 0.002 0.005 0.008 --training-mode matched --output results/cleanroom_stim_pymatching.csv
 
-# Run unit tests (7/7 covering parity checks, MWPM, neural convergence, Lambda/p_th, TorchScript)
+# Run the repository's unit tests
 pytest -v
+
+# Install optional dependencies for the clean-room Stim/PyMatching demo
+python -m pip install -r cleanroom_qec_demo/requirements.txt
 ```

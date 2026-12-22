@@ -16,20 +16,32 @@ from torch import nn
 from torch.utils.data import DataLoader, TensorDataset
 
 
-def make_circuit(distance: int, rounds: int, p: float) -> stim.Circuit:
-    return stim.Circuit.generated(
-        "surface_code:rotated_memory_z",
-        distance=distance,
-        rounds=rounds,
-        after_clifford_depolarization=p,
-        before_round_data_depolarization=p,
-        after_reset_flip_probability=p,
-        before_measure_flip_probability=p,
-    )
+def make_circuit(
+    distance: int, rounds: int, p: float, noise_mode: str = "circuit_level"
+) -> stim.Circuit:
+    if noise_mode == "circuit_level":
+        return stim.Circuit.generated(
+            "surface_code:rotated_memory_z",
+            distance=distance,
+            rounds=rounds,
+            after_clifford_depolarization=p,
+            before_round_data_depolarization=p,
+            after_reset_flip_probability=p,
+            before_measure_flip_probability=p,
+        )
+    if noise_mode == "code_capacity":
+        # Data-qubit depolarization only; gate, reset, and measurement noise are absent.
+        return stim.Circuit.generated(
+            "surface_code:rotated_memory_z",
+            distance=distance,
+            rounds=1,
+            before_round_data_depolarization=p,
+        )
+    raise ValueError(f"Unknown noise_mode: {noise_mode}")
 
 
-def sample_data(distance: int, rounds: int, p: float, shots: int, seed: int):
-    circuit = make_circuit(distance, rounds, p)
+def sample_data(distance: int, rounds: int, p: float, shots: int, seed: int, noise_mode: str):
+    circuit = make_circuit(distance, rounds, p, noise_mode)
     sampler = circuit.compile_detector_sampler(seed=seed)
     detectors, observables = sampler.sample(shots=shots, separate_observables=True)
     return detectors.astype(np.float32), observables[:, 0].astype(np.float32), circuit
@@ -126,6 +138,8 @@ def main():
     )
     parser.add_argument("--distances", type=int, nargs="+", default=[3, 5, 7])
     parser.add_argument("--rounds", type=int, default=None)
+    parser.add_argument("--noise-mode", choices=["circuit_level", "code_capacity"], default="circuit_level",
+                        help="circuit_level includes gate/reset/measurement noise; code_capacity uses data noise only.")
     parser.add_argument("--p-train", type=float, default=0.005)
     parser.add_argument("--p-test", type=float, nargs="+", default=[0.002, 0.005, 0.008])
     parser.add_argument("--training-mode", choices=["matched", "fixed"], default="matched",
@@ -153,7 +167,7 @@ def main():
     device = torch.device("cuda" if args.device == "cuda" or
                           (args.device == "auto" and torch.cuda.is_available()) else "cpu")
     fields = [
-        "row_type", "distance", "rounds", "p_test", "training_mode", "decoder",
+        "row_type", "distance", "rounds", "noise_mode", "p_test", "training_mode", "decoder",
         "training_p", "seed", "errors", "shots", "logical_error_rate",
         "ci95_low_pooled", "ci95_high_pooled", "mean_seed_rate",
         "sd_seed_rate", "mean_latency_us_per_shot",
@@ -165,18 +179,18 @@ def main():
           f"device={device} platform={platform.platform()}", file=sys.stderr)
 
     for distance in args.distances:
-        rounds = args.rounds or distance
+        rounds = 1 if args.noise_mode == "code_capacity" else (args.rounds or distance)
         for p_test in args.p_test:
             training_p = p_test if args.training_mode == "matched" else args.p_train
             by_decoder = {"MLP": [], "MWPM": []}
             for seed in args.seeds:
                 x_train, y_train, _ = sample_data(
-                    distance, rounds, training_p, args.train_shots, seed
+                    distance, rounds, training_p, args.train_shots, seed, args.noise_mode
                 )
                 model = fit_mlp(x_train, y_train, seed, args.epochs,
                                 args.batch_size, device)
                 x_test, y_test, circuit = sample_data(
-                    distance, rounds, p_test, args.test_shots, seed + 100000
+                    distance, rounds, p_test, args.test_shots, seed + 100000, args.noise_mode
                 )
                 scores = {
                     "MLP": score_neural(model, x_test, y_test, device),
@@ -186,7 +200,7 @@ def main():
                     by_decoder[decoder].append((seed, score))
                     rows.append({
                         "row_type": "seed", "distance": distance, "rounds": rounds,
-                        "p_test": p_test, "training_mode": args.training_mode,
+                        "noise_mode": args.noise_mode, "p_test": p_test, "training_mode": args.training_mode,
                         "decoder": decoder,
                         "training_p": training_p if decoder == "MLP" else p_test,
                         "seed": seed, "errors": score.errors, "shots": score.shots,
@@ -203,7 +217,7 @@ def main():
                 low, high = wilson_interval(errors, shots)
                 rows.append({
                     "row_type": "aggregate", "distance": distance, "rounds": rounds,
-                    "p_test": p_test, "training_mode": args.training_mode,
+                    "noise_mode": args.noise_mode, "p_test": p_test, "training_mode": args.training_mode,
                     "decoder": decoder,
                     "training_p": training_p if decoder == "MLP" else p_test,
                     "seed": "all", "errors": errors, "shots": shots,
