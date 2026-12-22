@@ -22,6 +22,6 @@ jobs:
         run: python -m pip install -r cleanroom_qec_demo/requirements.txt
       - name: Smoke-test clean-room QEC benchmark
         run: |
-          python cleanroom_qec_demo/benchmark.py --distances 3 --train-shots 512 --test-shots 256 --epochs 1 --batch-size 128 --device cpu
+          python cleanroom_qec_demo/benchmark.py --distances 3 --p-test 0.005 --seeds 7 17 --train-shots 512 --test-shots 256 --epochs 1 --batch-size 128 --device cpu
       - name: Run unit tests
         run: python -m pytest -v
