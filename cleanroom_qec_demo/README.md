@@ -10,7 +10,7 @@ a reproduction of any institute or thesis experiment.
 
 ## Scope
 
-- Stim-generated \`surface_code:rotated_memory_z\` circuits with circuit-level noise.
+- Stim-generated `surface_code:rotated_memory_z` circuits with circuit-level noise.
 - Synthetic detector-event records and logical-observable labels.
 - One MLP trained at a configurable physical error rate.
 - MWPM built from the matching detector error model for each test noise rate.
@@ -21,41 +21,41 @@ a reproduction of any institute or thesis experiment.
 
 Python 3.10 or newer is recommended.
 
-\`\`\`bash
+```bash
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\\Scripts\\activate
 python -m pip install -r requirements.txt
-\`\`\`
+```
 
 ## Run
 
-\`\`\`bash
+```bash
 python benchmark.py
-\`\`\`
+```
 
 A small smoke run:
 
-\`\`\`bash
+```bash
 python benchmark.py --distances 3 --train-shots 2000 --test-shots 1000 --epochs 2
-\`\`\`
+```
 
 A larger run:
 
-\`\`\`bash
+```bash
 python benchmark.py --distances 3 5 --train-shots 20000 --test-shots 5000 --epochs 8
-\`\`\`
+```
 
 The program prints CSV-formatted rows to standard output. Save them with:
 
-\`\`\`bash
+```bash
 python benchmark.py > benchmark.csv
-\`\`\`
+```
 
 ## Method and limitations
 
 The neural model receives the flattened detector-event vector and predicts the
 single logical observable bit. It is deliberately a simple baseline. The MLP is
-trained at \`--p-train\` and evaluated at each value in \`--p-test\`; this makes
+trained at `--p-train` and evaluated at each value in `--p-test`; this makes
 noise-rate shift visible, but does not constitute a full threshold study.
 
 The MLP and MWPM are evaluated on the same held-out detector records for each
@@ -71,7 +71,7 @@ statistical uncertainty.
 
 ## Reproducibility
 
-- Set \`--seed\` to control Stim sampling and PyTorch initialization.
+- Set `--seed` to control Stim sampling and PyTorch initialization.
 - Record Python, Stim, PyMatching, PyTorch, OS, and hardware versions with results.
 - Increase shot counts and repeat across multiple seeds for publishable estimates.
 
